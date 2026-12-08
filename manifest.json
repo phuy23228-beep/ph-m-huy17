@@ -1,0 +1,20 @@
+{
+  "name": "Huy Music - Trình Nghe Nhạc Cá Nhân",
+  "short_name": "Huy Music",
+  "description": "Ứng dụng nghe nhạc cá nhân Local-First, giao diện Glassmorphism, hỗ trợ nghe ngoại tuyến và Media Session API.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#09090b",
+  "theme_color": "#09090b",
+  "lang": "vi",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
