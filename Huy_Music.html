@@ -1,0 +1,180 @@
+<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Huy Music V2.1 – Cài đặt iOS</title><style>
+*{box-sizing:border-box}body{margin:0;background:#10131d;color:#f5f5fb;font:16px/1.6 system-ui,sans-serif;padding:24px}main{max-width:760px;margin:20px auto}section{background:#1b2030;border:1px solid #3c4358;padding:22px;border-radius:18px;margin:16px 0}h1{font-size:32px;line-height:1.2}h2{font-size:20px;margin:0 0 10px}small,.muted{color:#bbc4d8}button,.download{background:#7355d8;color:white;border:0;border-radius:10px;padding:12px 16px;font:inherit;display:inline-block;cursor:pointer;text-decoration:none;margin:6px 5px 6px 0}button:disabled{opacity:.5;cursor:wait}a{color:#c7b7ff}input{max-width:100%;margin:8px 0 14px}label{display:block}#status{white-space:pre-wrap;background:#10131d;border-radius:10px;padding:12px}.warn{color:#f4cf8c}[hidden]{display:none!important}#preview{width:64px;height:64px;border-radius:14px;vertical-align:middle}li{margin:6px 0}</style></head><body><main><small>HUY MUSIC / V2.1 / iOS HOME SCREEN</small><h1>Nâng cấp cài đặt trên iPhone</h1><p>Giữ nguyên giao diện, thư viện, playlist và tối ưu âm thanh V2; thêm nút hướng dẫn cài ứng dụng web trên iOS và biểu tượng PNG chuẩn.</p><section><h2>1. Lấy mã nguồn hiện tại</h2><button id="fetch">Lấy mã nguồn từ GitHub & nâng cấp</button><p class="muted">Nếu không tải tự động được, chọn hai file gốc trong máy tính. Có thể dùng index.html V1 hoặc V2.</p><label>index.html</label><input id="file" type="file" accept=".html,.htm,text/html"><label>icon.svg (biểu tượng gốc)</label><input id="icon" type="file" accept=".svg,image/svg+xml"><br><button id="local">Nâng cấp file đã chọn</button><p id="status" role="status" aria-live="polite">Chưa nâng cấp.</p></section><section id="outputs" hidden><h2>2. Tải 6 file mới</h2><p><img id="preview" alt="Biểu tượng Huy Music"> &nbsp; Biểu tượng từ icon.svg hiện tại</p><div id="downloads"></div><p>Đưa tất cả 6 file vào thư mục gốc kho GitHub cũ; giữ nguyên icon.svg và README.md. Kiểm tra không có hậu tố (1) hoặc .txt.</p><a href="https://github.com/phuy23228-beep/ph-m-huy17/upload/main" target="_blank" rel="noopener">Mở trang tải file GitHub</a></section><section><h2>3. Cài trên iPhone</h2><ol><li>Sao lưu thư viện trong Cài đặt → Xuất sao lưu trước khi cài.</li><li>Sau khi GitHub Pages triển khai thành công, mở lại <a href="https://phuy23228-beep.github.io/ph-m-huy17/" target="_blank" rel="noopener">Huy Music</a> bằng Safari.</li><li>Nhấn nút Thêm vào màn hình chính iOS ngay trong trang để xem hướng dẫn.</li><li>Trong Safari, chọn Chia sẻ → Thêm vào màn hình chính → bật Mở dưới dạng ứng dụng web (nếu có) → Thêm.</li><li>Nếu ứng dụng web chưa có nhạc, nhập bản sao lưu từ Cài đặt.</li></ol><p class="warn">Website không thể tự bật hộp thoại cài đặt gốc của iOS. Không xóa dữ liệu Safari. Equalizer V2 tạm tắt trên iOS; phát nền vẫn phụ thuộc hệ điều hành.</p></section></main><script>
+function patchIndex(source) {
+  if (source.includes('HUY_MUSIC_V2_BACKGROUND')) throw new Error('File này đã được nâng cấp V2.');
+  if (!source.includes('Huy Music') || !source.includes("dbGet('audioBlobs', songId)")) throw new Error('Không phải index.html của Huy Music đúng phiên bản.');
+  const nl = source.includes('\r\n') ? '\r\n' : '\n';
+  let s = source.replace(/\r\n/g, '\n');
+  function replaceOnce(old, replacement, label) {
+    const i = s.indexOf(old);
+    if (i < 0 || s.indexOf(old, i + old.length) !== -1) throw new Error('Không tìm được đúng một vị trí: ' + label + '. Hãy chọn file gốc đúng phiên bản.');
+    s = s.slice(0,i) + replacement + s.slice(i+old.length);
+  }
+  replaceOnce("const audio = document.getElementById('audioPlayer');", `const audio = document.getElementById('audioPlayer');
+    // HUY_MUSIC_V2_BACKGROUND — use native HTML audio on iOS/iPadOS.
+    const isIOSDirectAudio = /iPad|iPhone|iPod/i.test(navigator.userAgent) ||
+      (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    function configurePlaybackSessionV2() {
+      try {
+        if (navigator.audioSession && navigator.audioSession.type !== 'playback') {
+          navigator.audioSession.type = 'playback';
+        }
+      } catch (err) { console.debug('Audio Session:', err); }
+    }
+    if (isIOSDirectAudio) {
+      audio.preload = 'auto';
+      audio.setAttribute('playsinline', '');
+      configurePlaybackSessionV2();
+      const eqModal = document.getElementById('equalizerModal');
+      if (eqModal) {
+        const panel = eqModal.firstElementChild;
+        const note = document.createElement('p');
+        note.className = 'text-xs text-amber-400';
+        note.textContent = 'V2: Equalizer tạm tắt trên iPhone/iPad để ưu tiên phát nhạc nền. Trên máy tính vẫn dùng bình thường.';
+        if (panel) panel.insertBefore(note, panel.children[1] || null);
+        eqModal.querySelectorAll('.eq-slider, .eq-preset-btn').forEach(el => { el.disabled = true; el.style.opacity = '0.5'; });
+      }
+    }
+    function updateNativePositionV2() {
+      try {
+        if (navigator.mediaSession && Number.isFinite(audio.duration) && audio.duration > 0 && audio.playbackRate > 0) {
+          navigator.mediaSession.setPositionState({duration: audio.duration, position: Math.max(0, Math.min(audio.currentTime || 0, audio.duration)), playbackRate: audio.playbackRate});
+        }
+      } catch (err) { /* optional API */ }
+    }
+    function playNativeV2() {
+      if (isIOSDirectAudio) configurePlaybackSessionV2();
+      return audio.play().catch(err => console.warn('Không thể phát nhạc:', err));
+    }
+    if (navigator.mediaSession) {
+      const setState = state => { try { navigator.mediaSession.playbackState = state; } catch (err) {} };
+      audio.addEventListener('playing', () => { setState('playing'); updateNativePositionV2(); });
+      audio.addEventListener('pause', () => { setState('paused'); updateNativePositionV2(); });
+      audio.addEventListener('ended', () => setState('paused'));
+      ['loadedmetadata','seeked','ratechange'].forEach(event => audio.addEventListener(event, updateNativePositionV2));
+    }`, 'audioPlayer');
+  replaceOnce('function initWebAudioEQ() {\n      if (audioCtx) return;', 'function initWebAudioEQ() {\n      if (isIOSDirectAudio || audioCtx) return;', 'Equalizer');
+  // Avoid waiting for a disk write before requesting playback on iOS.
+  replaceOnce("song.lastPlayed = Date.now();\n        await dbPut('songs', song);", "song.lastPlayed = Date.now();\n        if (isIOSDirectAudio) dbPut('songs', song).catch(err => console.warn('Lưu thống kê:', err));\n        else await dbPut('songs', song);", 'play statistics');
+  replaceOnce('await audio.play();', 'await playNativeV2();', 'loadAndPlaySong');
+  replaceOnce('audio.play().catch(e => console.warn(e));', 'playNativeV2();', 'togglePlayPause');
+  replaceOnce('audio.currentTime = 0;\n        audio.play();', 'audio.currentTime = 0;\n        playNativeV2();', 'repeat track');
+  // Avoid an unsupported Media Session action blocking playback.
+  const start = s.indexOf('    function setupMediaSession(song) {');
+  const end = s.indexOf('    function extractAmbientColors(imgSrc) {', start);
+  if (start < 0 || end < 0) throw new Error('Không tìm được Media Session gốc.');
+  s = s.slice(0,start) + `    function setupMediaSession(song) {
+      if (!navigator.mediaSession) return;
+      const session = navigator.mediaSession;
+      try {
+        session.metadata = new MediaMetadata({title: song.title, artist: song.artist, album: song.album || 'Huy Music', artwork: [{src: song.cover || new URL('./icon.svg', location.href).href}]});
+      } catch (err) { console.debug('Media Metadata:', err); }
+      const actions = {
+        play: () => { if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(console.warn); playNativeV2(); },
+        pause: () => audio.pause(),
+        previoustrack: () => playPrev(),
+        nexttrack: () => playNext(),
+        seekto: details => { if (Number.isFinite(details.seekTime)) audio.currentTime = details.seekTime; },
+        seekbackward: details => { audio.currentTime = Math.max(0, audio.currentTime - (details.seekOffset || 10)); },
+        seekforward: details => { if (Number.isFinite(audio.duration)) audio.currentTime = Math.min(audio.duration, audio.currentTime + (details.seekOffset || 10)); }
+      };
+      for (const [action, handler] of Object.entries(actions)) {
+        try { session.setActionHandler(action, handler); } catch (err) { /* not supported */ }
+      }
+      updateNativePositionV2();
+    }
+` + s.slice(end);
+  replaceOnce("navigator.serviceWorker.register('./sw.js')", "navigator.serviceWorker.register('./sw.js', {updateViaCache: 'none'})", 'service worker');
+  return nl === '\n' ? s : s.replace(/\n/g, nl);
+}
+
+
+function patchIOSInstall(source) {
+  if (!source.includes('HUY_MUSIC_V2_BACKGROUND')) source=patchIndex(source);
+  if(source.includes('HUY_MUSIC_V21_INSTALL')) return source;
+  if (!/<\/head\s*>/i.test(source)||!/<\/body\s*>/i.test(source)) throw new Error('File HTML thiếu head/body.');
+  const nl=source.includes('\r\n')?'\r\n':'\n';
+  let s=source.replace(/\r\n/g,'\n');
+  const mobileHeader=/<!-- Top Mobile Header -->[\s\S]*?<\/header>/;
+  if(!mobileHeader.test(s)||!s.includes('id="tab-settings"')) throw new Error('Không nhận ra giao diện Huy Music hiện tại.');
+  // Preserve the original app identity (start_url and scope) and all music data.
+  s=s.replace(/<link\b[^>]*\brel\s*=\s*["']apple-touch-icon["'][^>]*>/gi,'');
+  s=s.replace(/<\/head\s*>/i,`  <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
+  <style>
+    /* HUY_MUSIC_V21_INSTALL */
+    [data-huy-ios-install][hidden], #huyIOSInstallDialog:not([open]) { display:none !important; }
+    #huyIOSInstallDialog { position:fixed; inset:0; margin:auto; width:min(92vw,430px); max-height:85vh; overflow:auto; padding:22px; border:1px solid #ffffff24; border-radius:24px; color:#f4f4f5; background:#18181b; box-shadow:0 24px 80px #0009; z-index:100; }
+    #huyIOSInstallDialog::backdrop { background:#0009; backdrop-filter:blur(5px); }
+    #huyIOSInstallDialog ol { list-style:decimal; padding-left:22px; margin:15px 0; }
+    #huyIOSInstallDialog li { margin:10px 0; }
+    #huyIOSInstallDialog button { cursor:pointer; }
+  </style>
+</head>`);
+  const btn=`<button type="button" data-huy-ios-install hidden class="w-full mb-4 px-4 py-3 rounded-2xl glass-card text-pink-500 font-semibold text-sm" aria-haspopup="dialog">＋ Thêm vào màn hình chính iOS</button>`;
+  s=s.replace(mobileHeader,m=>m+'\n      '+btn);
+  // Keep the original desktop install action unchanged; add an iPad-friendly option in Settings.
+  s=s.replace(/(<section\b[^>]*\bid="tab-settings"[^>]*>)/,m=>m+'\n        '+btn);
+  const dialog=`<dialog id="huyIOSInstallDialog" aria-labelledby="huyIOSInstallTitle">
+    <div class="flex items-center gap-3 mb-3"><img src="./apple-touch-icon.png" alt="" width="48" height="48" class="rounded-xl"><div><h2 id="huyIOSInstallTitle" class="font-bold text-lg">Cài Huy Music</h2><p class="text-xs text-zinc-400">iPhone / iPad · V2.1</p></div></div>
+    <p class="text-sm">Mở trang này bằng Safari, sau đó:</p>
+    <ol class="text-sm"><li>Nhấn nút <strong>Chia sẻ ⬆</strong> (nếu chưa thấy, mở menu trang hoặc nút ••• rồi chọn Chia sẻ).</li><li>Cuộn xuống và chọn <strong>Thêm vào màn hình chính</strong>. Nếu không có, chọn <strong>Sửa tác vụ</strong> ở cuối danh sách.</li><li>Bật <strong>Mở dưới dạng ứng dụng web</strong> nếu có, rồi nhấn <strong>Thêm</strong>.</li></ol>
+    <p class="text-xs text-zinc-400">iOS yêu cầu bạn xác nhận trong Safari. Website không thể tự thêm biểu tượng. Nếu đã có nhạc, hãy xuất sao lưu trong Cài đặt trước khi chuyển sang ứng dụng web; có thể cần nhập lại bản sao lưu.</p>
+    <form method="dialog"><button class="mt-4 w-full py-3 rounded-xl bg-gradient-to-r from-pink-500 to-violet-600 text-white font-semibold">Đã hiểu</button></form>
+  </dialog>`;
+  const script=`(function(){
+    const ios=/iPad|iPhone|iPod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+    const mq=window.matchMedia('(display-mode: standalone)');
+    const full=window.matchMedia('(display-mode: fullscreen)');
+    const dialog=document.getElementById('huyIOSInstallDialog');
+    const buttons=document.querySelectorAll('[data-huy-ios-install]');
+    function refresh(){const installed=navigator.standalone===true||mq.matches||full.matches;buttons.forEach(btn=>btn.hidden=!ios||installed);}
+    buttons.forEach(btn=>btn.addEventListener('click',()=>{if(typeof dialog.showModal==='function'){if(!dialog.open)dialog.showModal();}else{alert('Safari → Chia sẻ → Thêm vào màn hình chính → Thêm.');}}));
+    [mq,full].forEach(q=>{if(q.addEventListener)q.addEventListener('change',refresh);else if(q.addListener)q.addListener(refresh);});
+    window.addEventListener('pageshow',refresh);window.addEventListener('appinstalled',refresh);refresh();
+  })();`;
+  s=s.replace(/<\/body\s*>/i,()=>dialog+'\n<script>'+script+'</scr'+'ipt>\n</body>');
+  return nl==='\n'?s:s.replace(/\n/g,nl);
+}
+
+const SW_CODE = "const CACHE_NAME = 'huy-music-cache-v2.1-ios';\nconst STATIC_ASSETS = ['./', './index.html', './manifest.json', './icon.svg', './apple-touch-icon.png', './icon-192.png', './icon-512.png'];\nconst scope = self.registration.scope;\nself.addEventListener('install', event => {\n  event.waitUntil((async () => {\n    const cache = await caches.open(CACHE_NAME);\n    await cache.addAll(STATIC_ASSETS.map(url => new Request(new URL(url, scope), {cache:'reload'})));\n    await self.skipWaiting();\n  })());\n});\nself.addEventListener('activate', event => {\n  event.waitUntil((async () => {\n    for (const key of await caches.keys()) {\n      if (key.startsWith('huy-music-cache-') && key !== CACHE_NAME) await caches.delete(key);\n    }\n    await self.clients.claim();\n  })());\n});\nself.addEventListener('fetch', event => {\n  const req = event.request;\n  const url = new URL(req.url);\n  if (req.method !== 'GET' || !['https:', 'http:'].includes(url.protocol) || req.headers.has('range')) return;\n  const local = url.href.startsWith(scope);\n  const cdn = ['cdn.tailwindcss.com', 'unpkg.com'].includes(url.hostname);\n  if (!local && !cdn) return;\n  event.respondWith((async () => {\n    const cache = await caches.open(CACHE_NAME);\n    try {\n      const response = await fetch(req, local ? {cache:'no-cache'} : {});\n      if (response.ok || (cdn && response.type === 'opaque')) {\n        try { await cache.put(req, response.clone()); } catch (err) { console.warn('Cache:', err); }\n      }\n      return response;\n    } catch (err) {\n      return (await cache.match(req)) || (req.mode === 'navigate' && local && await cache.match(new URL('./index.html', scope))) || Response.error();\n    }\n  })());\n});\n";
+const MANIFEST_CODE = "{\n  \"name\": \"Huy Music - Trình Nghe Nhạc Cá Nhân\",\n  \"short_name\": \"Huy Music\",\n  \"description\": \"Ứng dụng nghe nhạc cá nhân Local-First, giao diện Glassmorphism, hỗ trợ nghe ngoại tuyến và Media Session API.\",\n  \"start_url\": \"./index.html\",\n  \"scope\": \"./\",\n  \"display\": \"standalone\",\n  \"orientation\": \"any\",\n  \"background_color\": \"#09090b\",\n  \"theme_color\": \"#09090b\",\n  \"lang\": \"vi\",\n  \"icons\": [\n    {\n      \"src\": \"./icon-192.png\",\n      \"sizes\": \"192x192\",\n      \"type\": \"image/png\",\n      \"purpose\": \"any\"\n    },\n    {\n      \"src\": \"./icon-512.png\",\n      \"sizes\": \"512x512\",\n      \"type\": \"image/png\",\n      \"purpose\": \"any\"\n    },\n    {\n      \"src\": \"./icon.svg\",\n      \"sizes\": \"any\",\n      \"type\": \"image/svg+xml\",\n      \"purpose\": \"any maskable\"\n    }\n  ]\n}\n";
+
+const BASE='https://raw.githubusercontent.com/phuy23228-beep/ph-m-huy17/main/';
+const $=id=>document.getElementById(id);
+let urls=[];
+function clearOutputs(){urls.forEach(u=>URL.revokeObjectURL(u));urls=[];$('outputs').hidden=true;$('downloads').replaceChildren();$('preview').removeAttribute('src');}
+async function getRaw(name){const r=await fetch(BASE+name,{cache:'no-store',credentials:'omit'});if(!r.ok)throw new Error(name+': GitHub HTTP '+r.status);return r.text();}
+async function makeIcons(svg){
+  const parsed=new DOMParser().parseFromString(svg,'image/svg+xml');
+  if(parsed.querySelector('parsererror')||parsed.documentElement.localName!=='svg')throw new Error('icon.svg không hợp lệ.');
+  // Render the icon as an inert image, never insert SVG markup into the page.
+  const url=URL.createObjectURL(new Blob([svg],{type:'image/svg+xml'}));
+  try{
+    const img=new Image();
+    await new Promise((resolve,reject)=>{img.onload=resolve;img.onerror=()=>reject(new Error('Không thể đọc biểu tượng SVG.'));img.src=url;});
+    const result=[];
+    for(const [size,name] of [[180,'apple-touch-icon.png'],[192,'icon-192.png'],[512,'icon-512.png']]){
+      const c=document.createElement('canvas');c.width=c.height=size;const ctx=c.getContext('2d');
+      ctx.fillStyle='#09090b';ctx.fillRect(0,0,size,size);
+      const scale=Math.min(size/(img.naturalWidth||size),size/(img.naturalHeight||size));const w=(img.naturalWidth||size)*scale,h=(img.naturalHeight||size)*scale;
+      ctx.drawImage(img,(size-w)/2,(size-h)/2,w,h);
+      const blob=await new Promise(resolve=>c.toBlob(resolve,'image/png'));if(!blob)throw new Error('Không tạo được PNG.');result.push([name,blob]);
+    }
+    return result;
+  }finally{URL.revokeObjectURL(url);}
+}
+async function prepare(source,svg){
+  const patched=patchIOSInstall(source);
+  const scripts=[...patched.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script\s*>/gi)];
+  const changed=scripts.filter(m=>m[1].includes('HUY_MUSIC_V2_BACKGROUND')||m[1].includes("const dialog=document.getElementById('huyIOSInstallDialog')"));
+  if(changed.length!==2)throw new Error('Không tìm thấy đầy đủ hai khối JavaScript nâng cấp.');
+  changed.forEach(m=>new Function(m[1]));new Function(SW_CODE);JSON.parse(MANIFEST_CODE);
+  const icons=await makeIcons(svg);
+  const files=[['index.html',new Blob([patched],{type:'text/html;charset=utf-8'})],['manifest.json',new Blob([MANIFEST_CODE],{type:'application/json;charset=utf-8'})],['sw.js',new Blob([SW_CODE],{type:'text/javascript;charset=utf-8'})],...icons];
+  for(const [name,blob] of files){const url=URL.createObjectURL(blob);urls.push(url);const a=document.createElement('a');a.className='download';a.href=url;a.download=name;a.textContent='Tải '+name;$('downloads').append(a);if(name==='apple-touch-icon.png')$('preview').src=url;}
+  $('outputs').hidden=false;$('status').textContent='Đã tạo đủ 6 file V2.1. Kiểm tra cú pháp JavaScript thành công.';
+}
+async function run(action){clearOutputs();$('fetch').disabled=$('local').disabled=true;$('status').textContent='Đang đọc và nâng cấp...';try{const [source,svg]=await action();await prepare(source,svg);}catch(e){clearOutputs();$('status').textContent='Không thể nâng cấp: '+e.message+'\nHãy thử chọn index.html và icon.svg gốc trên máy.';}finally{$('fetch').disabled=$('local').disabled=false;}}
+$('fetch').onclick=()=>run(()=>Promise.all([getRaw('index.html'),getRaw('icon.svg')]));
+$('local').onclick=()=>run(async()=>{const f=$('file').files[0],i=$('icon').files[0];if(!f||!i)throw new Error('Cần chọn cả index.html và icon.svg.');return Promise.all([f.text(),i.text()]);});
+</script></body></html>
