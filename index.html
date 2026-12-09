@@ -895,6 +895,48 @@
     let deferredInstallPrompt = null;
 
     const audio = document.getElementById('audioPlayer');
+    // HUY_MUSIC_V2_BACKGROUND — use native HTML audio on iOS/iPadOS.
+    const isIOSDirectAudio = /iPad|iPhone|iPod/i.test(navigator.userAgent) ||
+      (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    function configurePlaybackSessionV2() {
+      try {
+        if (navigator.audioSession && navigator.audioSession.type !== 'playback') {
+          navigator.audioSession.type = 'playback';
+        }
+      } catch (err) { console.debug('Audio Session:', err); }
+    }
+    if (isIOSDirectAudio) {
+      audio.preload = 'auto';
+      audio.setAttribute('playsinline', '');
+      configurePlaybackSessionV2();
+      const eqModal = document.getElementById('equalizerModal');
+      if (eqModal) {
+        const panel = eqModal.firstElementChild;
+        const note = document.createElement('p');
+        note.className = 'text-xs text-amber-400';
+        note.textContent = 'V2: Equalizer tạm tắt trên iPhone/iPad để ưu tiên phát nhạc nền. Trên máy tính vẫn dùng bình thường.';
+        if (panel) panel.insertBefore(note, panel.children[1] || null);
+        eqModal.querySelectorAll('.eq-slider, .eq-preset-btn').forEach(el => { el.disabled = true; el.style.opacity = '0.5'; });
+      }
+    }
+    function updateNativePositionV2() {
+      try {
+        if (navigator.mediaSession && Number.isFinite(audio.duration) && audio.duration > 0 && audio.playbackRate > 0) {
+          navigator.mediaSession.setPositionState({duration: audio.duration, position: Math.max(0, Math.min(audio.currentTime || 0, audio.duration)), playbackRate: audio.playbackRate});
+        }
+      } catch (err) { /* optional API */ }
+    }
+    function playNativeV2() {
+      if (isIOSDirectAudio) configurePlaybackSessionV2();
+      return audio.play().catch(err => console.warn('Không thể phát nhạc:', err));
+    }
+    if (navigator.mediaSession) {
+      const setState = state => { try { navigator.mediaSession.playbackState = state; } catch (err) {} };
+      audio.addEventListener('playing', () => { setState('playing'); updateNativePositionV2(); });
+      audio.addEventListener('pause', () => { setState('paused'); updateNativePositionV2(); });
+      audio.addEventListener('ended', () => setState('paused'));
+      ['loadedmetadata','seeked','ratechange'].forEach(event => audio.addEventListener(event, updateNativePositionV2));
+    }
 
     // ==========================================
     // 3. WEB AUDIO API EQUALIZER
@@ -913,7 +955,7 @@
     };
 
     function initWebAudioEQ() {
-      if (audioCtx) return;
+      if (isIOSDirectAudio || audioCtx) return;
       try {
         const AudioContextClass = window.AudioContext || window.webkitAudioContext;
         audioCtx = new AudioContextClass();
@@ -1114,7 +1156,8 @@
       if (autoPlay) {
         song.playCount = (song.playCount || 0) + 1;
         song.lastPlayed = Date.now();
-        await dbPut('songs', song);
+        if (isIOSDirectAudio) dbPut('songs', song).catch(err => console.warn('Lưu thống kê:', err));
+        else await dbPut('songs', song);
       }
 
       updatePlayerUI(song);
@@ -1129,7 +1172,7 @@
           await audioCtx.resume();
         }
         try {
-          await audio.play();
+          await playNativeV2();
         } catch (err) {
           console.warn('Trình duyệt yêu cầu tương tác người dùng trước khi phát:', err);
         }
@@ -1150,7 +1193,7 @@
       }
 
       if (audio.paused) {
-        audio.play().catch(e => console.warn(e));
+        playNativeV2();
       } else {
         audio.pause();
       }
@@ -1238,7 +1281,7 @@
     audio.addEventListener('ended', () => {
       if (repeatMode === 'one') {
         audio.currentTime = 0;
-        audio.play();
+        playNativeV2();
       } else {
         playNext();
       }
@@ -1305,24 +1348,25 @@
     }
 
     function setupMediaSession(song) {
-      if (!('mediaSession' in navigator)) return;
-      navigator.mediaSession.metadata = new MediaMetadata({
-        title: song.title,
-        artist: song.artist,
-        album: song.album || 'Huy Music',
-        artwork: [
-          { src: song.cover || './icon.svg', sizes: '512x512', type: 'image/png' }
-        ]
-      });
-      navigator.mediaSession.setActionHandler('play', () => audio.play());
-      navigator.mediaSession.setActionHandler('pause', () => audio.pause());
-      navigator.mediaSession.setActionHandler('previoustrack', () => playPrev());
-      navigator.mediaSession.setActionHandler('nexttrack', () => playNext());
-      navigator.mediaSession.setActionHandler('seekto', (details) => {
-        if (details.seekTime !== undefined) audio.currentTime = details.seekTime;
-      });
+      if (!navigator.mediaSession) return;
+      const session = navigator.mediaSession;
+      try {
+        session.metadata = new MediaMetadata({title: song.title, artist: song.artist, album: song.album || 'Huy Music', artwork: [{src: song.cover || new URL('./icon.svg', location.href).href}]});
+      } catch (err) { console.debug('Media Metadata:', err); }
+      const actions = {
+        play: () => { if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(console.warn); playNativeV2(); },
+        pause: () => audio.pause(),
+        previoustrack: () => playPrev(),
+        nexttrack: () => playNext(),
+        seekto: details => { if (Number.isFinite(details.seekTime)) audio.currentTime = details.seekTime; },
+        seekbackward: details => { audio.currentTime = Math.max(0, audio.currentTime - (details.seekOffset || 10)); },
+        seekforward: details => { if (Number.isFinite(audio.duration)) audio.currentTime = Math.min(audio.duration, audio.currentTime + (details.seekOffset || 10)); }
+      };
+      for (const [action, handler] of Object.entries(actions)) {
+        try { session.setActionHandler(action, handler); } catch (err) { /* not supported */ }
+      }
+      updateNativePositionV2();
     }
-
     function extractAmbientColors(imgSrc) {
       const img = new Image();
       img.crossOrigin = 'Anonymous';
@@ -1986,7 +2030,7 @@
       }
 
       if ('serviceWorker' in navigator) {
-        navigator.serviceWorker.register('./sw.js').catch(err => console.warn('SW register:', err));
+        navigator.serviceWorker.register('./sw.js', {updateViaCache: 'none'}).catch(err => console.warn('SW register:', err));
       }
 
       await initDB();
